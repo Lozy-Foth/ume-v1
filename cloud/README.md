@@ -104,6 +104,23 @@ checkpoint, because Colab kills idle sessions.
 
 Behind a firewall set `HF_ENDPOINT=https://hf-mirror.com`.
 
+## Option 5: Kaggle from the command line
+
+Kaggle hands out 30 GPU hours per week on two T4 devices, and it can be driven
+entirely from the command line. That is the most convenient option when the
+Google endpoints are unreachable from the local network.
+
+```bash
+kaggle auth login                      # once, opens a browser to authorise the CLI
+python cloud/kaggle_run.py --owner <kaggle-user> --push --watch --download
+```
+
+`cloud/kaggle_run.py` writes the parameters into `cloud/kaggle_kernel`, pushes
+the GPU kernel, waits for it and downloads the finished checkpoint into
+`artifacts/kaggle`. The kernel does the same work as the notebook: clone,
+install, pack the corpus with the tokenizer of the base model, train, export.
+The credential is cached by the Kaggle CLI and never passes through a chat.
+
 ## Publishing the result
 
 ```bash
