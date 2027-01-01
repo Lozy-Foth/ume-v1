@@ -216,10 +216,7 @@ def main():
     except Exception as error:
         print("[ume] device probe failed:", error, flush=True)
 
-    train_command = [
-        sys.executable,
-        "-m",
-        "ume",
+    train_args = [
         "train",
         "--config",
         PARAMS["config"],
@@ -235,12 +232,12 @@ def main():
         PARAMS["run_name"],
     ]
     if PARAMS.get("gradient_checkpointing") == "1":
-        train_command.append("--gradient-checkpointing")
+        train_args.append("--gradient-checkpointing")
 
     # Every visible device is used when more than one is asked for.
     nproc = int(PARAMS.get("nproc", "1"))
     if nproc > 1:
-        launch = [
+        command = [
             sys.executable,
             "-m",
             "torch.distributed.run",
@@ -248,11 +245,10 @@ def main():
             str(nproc),
             "-m",
             "ume",
-        ]
-        train_command = train_command[2:]
+        ] + train_args
     else:
-        launch = [sys.executable]
-    run(launch + train_command)
+        command = [sys.executable, "-m", "ume"] + train_args
+    run(command)
 
     source = Path("artifacts") / "checkpoints" / PARAMS["run_name"]
     destination = OUTPUT / PARAMS["run_name"]
