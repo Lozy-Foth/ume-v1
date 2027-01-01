@@ -33,6 +33,9 @@ PARAMS = {
     "run_name": "ume-360m",
     "precision": "bf16",
     "force_archive": "0",
+    "reuse_data": "1",
+    "local_tokenizer": "",
+    "local_data": "",
 }
 params_file = HERE / "params.json"
 if params_file.exists():
@@ -75,7 +78,7 @@ def fetch_source(repo_dir: str) -> Path:
             try:
                 run(["git", "clone", "--depth", "1", "-b", PARAMS["branch"], PARAMS["repo"]])
                 return repo_path
-            except SystemExit:
+            except (subprocess.CalledProcessError, SystemExit):
                 if repo_path.exists():
                     shutil.rmtree(repo_path)
                 print(f"git clone attempt {attempt} failed", flush=True)
@@ -86,7 +89,10 @@ def fetch_source(repo_dir: str) -> Path:
     url = PARAMS["repo"].removesuffix(".git") + f"/archive/refs/heads/{PARAMS['branch']}.tar.gz"
     download(url, archive)
     with tarfile.open(archive) as handle:
-        handle.extractall(WORK, filter="data")
+        try:
+            handle.extractall(WORK, filter="data")
+        except TypeError:
+            handle.extractall(WORK)
     for item in WORK.iterdir():
         if item.is_dir() and (item / "ume" / "__main__.py").exists():
             shutil.move(str(item), str(repo_path))
@@ -95,6 +101,60 @@ def fetch_source(repo_dir: str) -> Path:
         raise SystemExit("could not obtain the repository source")
     print("source archive unpacked", flush=True)
     return repo_path
+
+
+def resolve_tokenizer() -> Path:
+    """Find the tokenizer of the base model.
+
+    A local copy wins over the hub, it lets the kernel run without the
+    network and keeps the token ids of the corpus and of the model equal.
+    """
+    local = PARAMS.get("local_tokenizer")
+    if local:
+        path = Path(local)
+        if path.exists():
+            print("using the local tokenizer", path, flush=True)
+            return path
+        raise SystemExit(f"local tokenizer not found: {path}")
+
+    from huggingface_hub import snapshot_download
+
+    tokenizer_dir = Path("artifacts") / "tokenizer" / "base"
+    tokenizer_dir.mkdir(parents=True, exist_ok=True)
+    snapshot_download(
+        repo_id=PARAMS["init"].split(":", 1)[-1],
+        allow_patterns=["tokenizer.json"],
+        local_dir=str(tokenizer_dir),
+    )
+    return tokenizer_dir / "tokenizer.json"
+
+
+def prepare_corpus(data_dir: Path, tokenizer: Path) -> None:
+    """Pack the Wikipedia shards into token shards.
+
+    A packed corpus is kept when it is there already, so a restarted
+    kernel does not download and tokenize everything a second time.
+    """
+    if PARAMS.get("reuse_data") == "1" and (data_dir / "manifest.json").exists():
+        print("reusing the packed corpus in", data_dir, flush=True)
+        return
+
+    run([sys.executable, "-m", "ume", "data", "download", "--shards", PARAMS["shards"]])
+    run(
+        [
+            sys.executable,
+            "-m",
+            "ume",
+            "data",
+            "prepare",
+            "--shards",
+            PARAMS["shards"],
+            "--out-dir",
+            str(data_dir),
+            "--tokenizer",
+            str(tokenizer),
+        ]
+    )
 
 
 def pick_hub_endpoint():
@@ -131,37 +191,14 @@ def main():
     repo_dir = PARAMS["repo"].rstrip("/").split("/")[-1].removesuffix(".git")
     os.chdir(fetch_source(repo_dir))
     install_dependencies()
-    pick_hub_endpoint()
+    if PARAMS["init"].startswith("hf:"):
+        pick_hub_endpoint()
 
     # The corpus has to be encoded with the tokenizer of the base model,
     # otherwise the token ids carry no meaning for that model.
-    from huggingface_hub import snapshot_download
-
-    tokenizer_dir = Path("artifacts") / "tokenizer" / "base"
-    tokenizer_dir.mkdir(parents=True, exist_ok=True)
-    snapshot_download(
-        repo_id=PARAMS["init"].split(":", 1)[-1],
-        allow_patterns=["tokenizer.json"],
-        local_dir=str(tokenizer_dir),
-    )
-    tokenizer = tokenizer_dir / "tokenizer.json"
-
-    run([sys.executable, "-m", "ume", "data", "download", "--shards", PARAMS["shards"]])
-    run(
-        [
-            sys.executable,
-            "-m",
-            "ume",
-            "data",
-            "prepare",
-            "--shards",
-            PARAMS["shards"],
-            "--out-dir",
-            "artifacts/data",
-            "--tokenizer",
-            str(tokenizer),
-        ]
-    )
+    tokenizer = resolve_tokenizer()
+    data_dir = Path(PARAMS.get("local_data") or "artifacts/data")
+    prepare_corpus(data_dir, tokenizer)
 
     run(
         [
@@ -174,7 +211,7 @@ def main():
             "--init",
             PARAMS["init"],
             "--data-dir",
-            "artifacts/data",
+            str(data_dir),
             "--precision",
             PARAMS["precision"],
             "--max-minutes",
