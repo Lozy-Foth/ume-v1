@@ -224,6 +224,8 @@ def main():
     source = Path("artifacts") / "checkpoints" / PARAMS["run_name"]
     destination = OUTPUT / PARAMS["run_name"]
     destination.mkdir(parents=True, exist_ok=True)
+    # The layout of a checkpoint directory is kept, the project CLI reads
+    # <checkpoint>/model.safetensors and <checkpoint>/checkpoint.json.
     for name in (
         "latest/model.safetensors",
         "latest/checkpoint.json",
@@ -231,10 +233,12 @@ def main():
         "metrics.jsonl",
     ):
         candidate = source / name
-        if candidate.exists():
-            target = destination / name.replace("/", "-")
-            shutil.copyfile(candidate, target)
-            print("exported", target, flush=True)
+        if not candidate.exists():
+            continue
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(candidate, target)
+        print("exported", target, flush=True)
     print("kernel finished", flush=True)
 
 
