@@ -1,6 +1,6 @@
 """Ume v1 training kernel for Kaggle.
 
-The kernel clones the repository, packs the Wikipedia corpus with the tokenizer
+The kernel obtains the source, packs the Wikipedia corpus with the tokenizer
 of the base model, trains and writes the finished checkpoint into the kernel
 output.  It is pushed with `kaggle kernels push`, watched with
 `kaggle kernels status` and collected with `kaggle kernels output`.
@@ -14,6 +14,8 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -30,6 +32,7 @@ PARAMS = {
     "minutes": "600",
     "run_name": "ume-360m",
     "precision": "bf16",
+    "force_archive": "0",
 }
 params_file = HERE / "params.json"
 if params_file.exists():
@@ -39,6 +42,59 @@ if params_file.exists():
 def run(command):
     print("+", " ".join(command), flush=True)
     subprocess.run(command, check=True)
+
+
+def download(url: str, target: Path, attempts: int = 3) -> None:
+    """Fetch a file, the network in the cloud is not always reliable."""
+    for attempt in range(1, attempts + 1):
+        try:
+            urllib.request.urlretrieve(url, target)
+            return
+        except Exception as error:
+            print(f"download attempt {attempt} failed: {error}", flush=True)
+            time.sleep(5 * attempt)
+    raise SystemExit(f"could not download {url}")
+
+
+def fetch_source(repo_dir: str) -> Path:
+    """Get the repository, with the source archive as a fallback.
+
+    A git clone is the normal path.  Some kernel images have no git and the
+    network sometimes drops a clone half way, so the archive of the branch is
+    used as a second option.
+    """
+    repo_path = WORK / repo_dir
+    if (repo_path / "ume" / "__main__.py").exists():
+        print("source already present, reusing it", flush=True)
+        return repo_path
+    if repo_path.exists():
+        shutil.rmtree(repo_path)
+
+    if PARAMS.get("force_archive") != "1" and shutil.which("git"):
+        for attempt in range(1, 4):
+            try:
+                run(["git", "clone", "--depth", "1", "-b", PARAMS["branch"], PARAMS["repo"]])
+                return repo_path
+            except SystemExit:
+                if repo_path.exists():
+                    shutil.rmtree(repo_path)
+                print(f"git clone attempt {attempt} failed", flush=True)
+                time.sleep(5 * attempt)
+        print("falling back to the source archive", flush=True)
+
+    archive = WORK / "source.tar.gz"
+    url = PARAMS["repo"].removesuffix(".git") + f"/archive/refs/heads/{PARAMS['branch']}.tar.gz"
+    download(url, archive)
+    with tarfile.open(archive) as handle:
+        handle.extractall(WORK, filter="data")
+    for item in WORK.iterdir():
+        if item.is_dir() and (item / "ume" / "__main__.py").exists():
+            shutil.move(str(item), str(repo_path))
+            break
+    if not (repo_path / "ume" / "__main__.py").exists():
+        raise SystemExit("could not obtain the repository source")
+    print("source archive unpacked", flush=True)
+    return repo_path
 
 
 def pick_hub_endpoint():
@@ -73,15 +129,7 @@ def main():
     os.chdir(WORK)
 
     repo_dir = PARAMS["repo"].rstrip("/").split("/")[-1].removesuffix(".git")
-    repo_path = WORK / repo_dir
-    if (repo_path / "ume" / "__main__.py").exists():
-        print("repository already present, reusing it", flush=True)
-    else:
-        # A half finished clone from an earlier attempt would break the clone.
-        if repo_path.exists():
-            shutil.rmtree(repo_path)
-        run(["git", "clone", "--depth", "1", "-b", PARAMS["branch"], PARAMS["repo"]])
-    os.chdir(repo_path)
+    os.chdir(fetch_source(repo_dir))
     install_dependencies()
     pick_hub_endpoint()
 
