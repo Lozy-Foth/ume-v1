@@ -73,9 +73,15 @@ def main():
     os.chdir(WORK)
 
     repo_dir = PARAMS["repo"].rstrip("/").split("/")[-1].removesuffix(".git")
-    if not (WORK / repo_dir / "ume" / "__main__.py").exists():
+    repo_path = WORK / repo_dir
+    if (repo_path / "ume" / "__main__.py").exists():
+        print("repository already present, reusing it", flush=True)
+    else:
+        # A half finished clone from an earlier attempt would break the clone.
+        if repo_path.exists():
+            shutil.rmtree(repo_path)
         run(["git", "clone", "--depth", "1", "-b", PARAMS["branch"], PARAMS["repo"]])
-    os.chdir(WORK / repo_dir)
+    os.chdir(repo_path)
     install_dependencies()
     pick_hub_endpoint()
 

@@ -1,3 +1,6 @@
+# Generated kernel parameters, written by cloud/kaggle_run.py
+cloud/kaggle_kernel/params.json
+
 # Local artifacts: corpus, tokenizer, checkpoints. Never commit these.
 artifacts/
 
