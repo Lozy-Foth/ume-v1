@@ -36,6 +36,8 @@ PARAMS = {
     "reuse_data": "1",
     "local_tokenizer": "",
     "local_data": "",
+    "nproc": "1",
+    "gradient_checkpointing": "0",
 }
 params_file = HERE / "params.json"
 if params_file.exists():
@@ -200,26 +202,57 @@ def main():
     data_dir = Path(PARAMS.get("local_data") or "artifacts/data")
     prepare_corpus(data_dir, tokenizer)
 
-    run(
-        [
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            names = [
+                torch.cuda.get_device_name(i)
+                for i in range(torch.cuda.device_count())
+            ]
+            print("[ume] visible devices:", names, flush=True)
+        else:
+            print("[ume] no cuda device visible", flush=True)
+    except Exception as error:
+        print("[ume] device probe failed:", error, flush=True)
+
+    train_command = [
+        sys.executable,
+        "-m",
+        "ume",
+        "train",
+        "--config",
+        PARAMS["config"],
+        "--init",
+        PARAMS["init"],
+        "--data-dir",
+        str(data_dir),
+        "--precision",
+        PARAMS["precision"],
+        "--max-minutes",
+        PARAMS["minutes"],
+        "--run-name",
+        PARAMS["run_name"],
+    ]
+    if PARAMS.get("gradient_checkpointing") == "1":
+        train_command.append("--gradient-checkpointing")
+
+    # Every visible device is used when more than one is asked for.
+    nproc = int(PARAMS.get("nproc", "1"))
+    if nproc > 1:
+        launch = [
             sys.executable,
             "-m",
+            "torch.distributed.run",
+            "--nproc_per_node",
+            str(nproc),
+            "-m",
             "ume",
-            "train",
-            "--config",
-            PARAMS["config"],
-            "--init",
-            PARAMS["init"],
-            "--data-dir",
-            str(data_dir),
-            "--precision",
-            PARAMS["precision"],
-            "--max-minutes",
-            PARAMS["minutes"],
-            "--run-name",
-            PARAMS["run_name"],
         ]
-    )
+        train_command = train_command[2:]
+    else:
+        launch = [sys.executable]
+    run(launch + train_command)
 
     source = Path("artifacts") / "checkpoints" / PARAMS["run_name"]
     destination = OUTPUT / PARAMS["run_name"]
