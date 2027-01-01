@@ -340,6 +340,11 @@ def cmd_train(args: argparse.Namespace) -> int:
         config.model = model_config
         model = UmeModel.from_hf_state_dict(model_config, state)
         source_tokenizer = tokenizer_path
+        if args.tokenizer:
+            print(
+                "[ume] note: --tokenizer is ignored for hf: initialisation, "
+                "the base model tokenizer is used"
+            )
     elif init not in ("random", ""):
         source = Path(init)
         from ume.generate import load_checkpoint_model
@@ -350,7 +355,9 @@ def cmd_train(args: argparse.Namespace) -> int:
         print(f"[ume] continuing from local checkpoint {source}")
     else:
         model = UmeModel(config.model)
-        source_tokenizer = _default_tokenizer_path()
+        source_tokenizer = Path(args.tokenizer) if args.tokenizer else _default_tokenizer_path()
+        if args.tokenizer:
+            print(f"[ume] tokenizer for this run: {source_tokenizer}")
 
     print(
         f"[ume] model '{config.model.name}': {model.num_parameters() / 1e6:.1f}M parameters "
@@ -375,21 +382,30 @@ def cmd_train(args: argparse.Namespace) -> int:
         else None
     )
 
+    # Checkpoints and the tokenizer copy live under the configured output root.
+    out_root = Path(config.out_dir) if config.out_dir else DEFAULT_CHECKPOINT_DIR
+    if not out_root.is_absolute():
+        out_root = REPO_ROOT / out_root
+    run_root = out_root / config.run_name
+
     # Every run keeps the tokenizer it was trained with.
-    run_root = DEFAULT_CHECKPOINT_DIR / config.run_name
     run_root.mkdir(parents=True, exist_ok=True)
     if Path(source_tokenizer).exists():
         shutil.copyfile(source_tokenizer, run_root / "tokenizer.json")
         print(f"[ume] tokenizer for this run: {run_root / 'tokenizer.json'}")
     else:
-        raise SystemExit(f"tokenizer not found at {source_tokenizer}")
+        raise SystemExit(
+            f"tokenizer not found at {source_tokenizer}\n"
+            "[ume] pass --tokenizer <path/to/tokenizer.json>, or build one with "
+            "'ume tokenize train' / 'ume data prepare'"
+        )
 
     summary = train(
         config,
         model,
         dataset,
         val_dataset,
-        out_root=DEFAULT_CHECKPOINT_DIR,
+        out_root=out_root,
         resume_from=Path(args.resume) if args.resume else None,
     )
     print(json.dumps(summary, indent=2))
@@ -622,6 +638,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_train.add_argument("--save-interval", type=int, default=None, help="checkpoint every N steps")
     p_train.add_argument("--eval-interval", type=int, default=None, help="validation every N steps")
     p_train.add_argument("--data-dir", default=None, help="directory holding manifest.json")
+    p_train.add_argument(
+        "--tokenizer",
+        default=None,
+        help="tokenizer.json to store with the run (from-scratch runs)",
+    )
     p_train.set_defaults(func=cmd_train)
 
     p_run = sub.add_parser("run", help="generate a single completion")

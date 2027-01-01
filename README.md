@@ -56,10 +56,14 @@ torchrun --nproc_per_node=4 -m ume train --config configs/ume-0.5b.yaml
 Useful flags: `--max-minutes` (wall clock budget, the learning rate schedule
 follows the clock), `--warmup-steps`, `--micro-batch-size`,
 `--grad-accum-steps`, `--max-seq-len`, `--save-interval`, `--resume`,
-`--num-threads`.
+`--num-threads`, `--tokenizer`.
 
 Every run keeps its own `tokenizer.json` next to the checkpoint, so runs with
-different vocabularies never overwrite each other.
+different vocabularies never overwrite each other. A from-scratch run reads the
+tokenizer from `artifacts/tokenizer/tokenizer.json` unless `--tokenizer` points
+at another file; a clean clone has no tokenizer in the tree, so pass one
+explicitly. Checkpoints and the tokenizer copy are written to the `out_dir` of
+the config (`artifacts/checkpoints/<run_name>` by default).
 
 ## Talk to it
 

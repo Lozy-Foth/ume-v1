@@ -199,6 +199,14 @@ def check_cli_training() -> None:
         with open(data_dir / "manifest.json", "w", encoding="utf-8") as handle:
             json.dump(manifest, handle)
 
+        tokenizer_path = Path(tmp) / "tokenizer.json"
+        train_byte_level_bpe(
+            ["the quick brown fox jumps over the lazy dog"] * 50
+            + ["English Wikipedia is a free encyclopedia written by volunteers."] * 20,
+            vocab_size=300,
+            output_path=tokenizer_path,
+        )
+
         config_path = Path(tmp) / "ci.yaml"
         config_path.write_text(
             "run_name: ci-check\n"
@@ -234,6 +242,8 @@ def check_cli_training() -> None:
                 str(data_dir),
                 "--max-steps",
                 "3",
+                "--tokenizer",
+                str(tokenizer_path),
             ],
             cwd=str(ROOT),
             capture_output=True,

@@ -31,6 +31,9 @@ fi
 if [ "${UME_GRAD_CHECKPOINTING:-0}" = "1" ]; then
   EXTRA+=(--gradient-checkpointing)
 fi
+if [ -n "${UME_TOKENIZER:-}" ]; then
+  EXTRA+=(--tokenizer "$UME_TOKENIZER")
+fi
 
 # Multi GPU: launch with torchrun to use every visible device.
 LAUNCH=(python -m ume)

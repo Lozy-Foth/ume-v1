@@ -189,6 +189,7 @@ ume data prepare              # 清洗 + 分词 + 打包 + manifest
 ume tokenize train            # 训练 BPE 分词器
 ume train --config configs/ume-42m.yaml --init random
 ume train --config ... --init hf:HuggingFaceTB/SmolLM2-135M
+ume train --config ... --tokenizer <path/to/tokenizer.json>   # 从零训练时指定分词器
 ume run "Write a short paragraph about ..."   # 单次生成
 ume chat                      # 交互式 REPL
 ume eval --checkpoint ...     # 验证集 perplexity + 采样
@@ -198,6 +199,9 @@ REPL 内建命令：`/help` `/reset`（清空本会话上下文）`/temp` `/topk
 `/reset` 只清进程内存中的 KV cache——不存在跨会话记忆落盘，这是"丢掉记忆网络"的直接体现。
 
 生成参数：temperature、top-k、top-p、repetition penalty、max_new_tokens、seed（可复现）。
+
+训练产物目录由配置里的 `out_dir` 决定（默认 `artifacts/checkpoints/<run_name>`），分词器副本与 checkpoint 同目录。
+从零训练需要一份分词器：默认读 `artifacts/tokenizer/tokenizer.json`，可用 `--tokenizer` 覆盖 —— 干净克隆里仓库不带分词器（`artifacts/` 不进 git），必须显式指定。
 
 ---
 
@@ -339,6 +343,7 @@ Ume v1/
 5. **清洗效果**：真实维基条目清洗后 ASCII 占比 1.000，`[edit]`、`[[File:…]]`、`{|` 表格模板全部消除。
 6. **无记忆网络 / 无 GUI**：全仓扫描 `memory|retriev|vector_store|faiss|chroma` 仅命中"声明其不存在"的注释；`tkinter|PyQt|electron|flask|fastapi|textual|matplotlib` 零命中；源码无任何中文字符。
 7. **CLI**：`info / data / tokenize / train / run / chat / eval` 全部实跑通过；`/reset` 将上下文清回 1 token，进程退出后不留任何记忆。
+8. **GitHub CI**：公开仓库 `Lozy-Foth/ume-v1`（`https://github.com/Lozy-Foth/ume-v1`）的 `ci` 工作流在 ubuntu-latest + Python 3.12 上实跑。首次运行失败，根因是干净检出下训练缺少分词器（见 11.7）；修复后在本地"全新克隆"中复跑同一套检查全绿，且不再往检出目录写任何文件。
 
 ### 11.7 修复过程中抓到的真实缺陷
 
@@ -349,6 +354,8 @@ Ume v1/
 | 分词器语料为空 | 生成器漏写 `yield` | BPE 只吃到空迭代，训练直接失败 |
 | top-p 把候选全抹掉 | 掩码回写用了 gather，应为 scatter | softmax 全 -inf → NaN，采样崩溃 |
 | 绑定权重加载失败 | 校验要求存在 `lm_head.weight`，但绑定模型没有该键 | 继续预训练路径无法加载基座 |
+| 干净克隆跑不了训练 | 训练前强制要求 `artifacts/tokenizer/tokenizer.json`，而 `artifacts/` 不进 git | 全新 checkout 里 `ume train` 直接 `SystemExit` 退出，GitHub CI 红灯 | 新增 `--tokenizer` 覆盖项；CI 检查自己训练一份小分词器，不再依赖仓库产物 |
+| 配置里的 `out_dir` 未生效 | CLI 把 `out_root` 写死成 `artifacts/checkpoints`，覆盖了配置值 | 产物位置无法配置；CI 检查往检出目录里写文件 | 改为读取 `config.out_dir`（相对路径按仓库根解析），分词器副本与 checkpoint 同目录 |
 
 ### 11.8 下一轮调优建议（供长训时采纳）
 
