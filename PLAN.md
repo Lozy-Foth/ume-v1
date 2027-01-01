@@ -472,3 +472,34 @@ Colab 路线在本机网络下不可用（`www.google.com` 整体不可达），
 
 **限流学习**：带 `--max-minutes` 时学习率按**墙钟进度**走余弦，能正常衰减到 `min_lr_ratio`；
 不带该参数时按总步数衰减，计划步数远大于实际可跑步数就会停在高学习率区、损失冲高（此前 CPU 续训已实测复现）。
+
+### 12.8 Kaggle 账号已开通，训练待冷却期结束后自动开跑
+
+账号 **lozysikt**（Kaggle 自动分配的用户名，非注册时填写的 lozyfoth）已创建，
+邮箱验证已完成（`account/verify` 返回 `alreadyConfirmed`），手机验证已通过
+（`kaggle quota` 显示 GPU `used 0.00h / remaining 30.00h / total 30.00h`）。
+
+**仍被拦住的唯一原因是新账号冷却期**：`kaggle kernels push` 返回
+`Your account is too new to run notebooks`，与 kernel 内容无关（最小 hello kernel 同样被拒），
+属账号级限制，公开资料普遍指向 24–48 小时。
+
+**已接管的动作**（`cloud/kaggle_push_watch.py`，已随 `25142ca` 推送）：
+后台常驻，识别该报错 → 退避重试（10min → 15min → … → 60min 封顶）→ 平台放行后
+自动 push `ume-v1-360m`（2×T4 / bf16 / 600 分钟预算）→ 轮询状态 → 拉回权重到
+`artifacts/kaggle/`。全程无需人工介入。
+
+**顺带查清的两件事**
+
+1. **CLI 2.2.6 的元数据字段**：需要 `code_file`（不是 `code`）、`title`，且
+   `title` 必须与 id 的 slug 一致，否则告警。
+2. **Models API 不受冷却期限制**（`kaggle models list` 正常返回），但那是推理服务，不能训练；
+   训练只能走 notebook/kernel。
+
+**注册环节的实测结论（供以后复用）**
+
+- Kaggle 注册页的 reCAPTCHA 脚本来自 `www.google.com`；本机该域名 DNS 被投毒
+  （解析到 31.13.92.37），真实 Google IP 的 443 端口也不通。
+- 换用 reCAPTCHA 官方镜像 `www.recaptcha.net` 能加载脚本（`gstatic.cn` 亦可达），
+  但 Kaggle 的 CSP `frame-src` 只放行 `https://www.google.com/recaptcha/`，
+  浏览器会拒帧并报 *无法连接到 reCAPTCHA 服务*，表单恒显 *Captcha must be filled out*。
+- **可行解**：用火狐 + Header Editor 把脚本域改写为 `www.recaptcha.net`（用户在手机/本机实测成功）。
