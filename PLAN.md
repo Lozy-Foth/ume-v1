@@ -441,3 +441,34 @@ torchrun --nproc_per_node=4 -m ume train --config configs/ume-0.5b.yaml \
 ```
 
 **未在本机验证**（本机无 GPU、无多卡），首次上机请先用 `ume-12m.yaml` 跑 20 步确认 DDP 路径。
+
+### 12.7 选定路线：Kaggle 免费 T4（脚本已实测跑通，待账号）
+
+Colab 路线在本机网络下不可用（`www.google.com` 整体不可达），改选 **Kaggle**。
+交付物 `cloud/kaggle_kernel/script.py` 已在本机完成**全链路干跑**（不消耗任何云端配额）：
+
+| 环节 | 做法 | 实测结果 |
+|---|---|---|
+| 取源码 | `git clone --depth 1`，失败 3 次后回退分支压缩包 | 已修：`run()` 抛的是 `CalledProcessError`，原重试分支只接 `SystemExit`，等于没重试 |
+| 装依赖 | 只装 requirements 中非 torch 的行 | 保住 Kaggle 预装的 CUDA torch |
+| 选端点 | `huggingface.co` → `hf-mirror.com` 依次探测 | 本机 hf-mirror 证书已过期，故本机干跑改用本地分词器 |
+| 备语料 | `ume data prepare --tokenizer <基座分词器>` | **305,732 篇 / 329,616,698 token / 314 片**（49k 词表） |
+| 开训 | `ume train --init <本地 checkpoint> --precision fp32 --max-minutes 3` | 134.5M 参数，step 1 loss 1.8010，162 tok/s |
+| 导出 | 复制 `latest/`、`tokenizer.json`、`metrics.jsonl` | 已修：原先压平成 `latest-model.safetensors`，CLI 读不到，权重拉回来也用不了 |
+| 验收 | `ume run` + `ume eval` 加载导出的权重 | **perplexity 15.824**，生成通顺英文 |
+
+干跑暴露并修掉 3 个真缺陷：clone 重试接错异常类型、kernel 重启会重下 1.5 GB 语料、导出目录结构与 CLI 预期不一致。
+导出布局与复用逻辑分别由 `3300df5`、`4f9fb82` 提交，均已推送到 GitHub。
+
+**Kaggle 账号门槛（本机无法代劳）**
+
+1. 注册页的 reCAPTCHA 脚本来自 `www.google.com`，Kaggle 的 CSP 只放行 `https://www.google.com/recaptcha/` 作为 frame 源。
+   本机该域名 DNS 被投毒（解析到 31.13.92.37）且真实 IP 443 端口不通，**改用官方镜像 `www.recaptcha.net` 会被 CSP 拒绝**，
+   页面报 *无法连接到 reCAPTCHA 服务*，表单恒定提示 *Captcha must be filled out*，账号不会被创建。
+2. 已核实：注册**未成功**（`kaggle.com/lozyfoth` 返回 404），收件箱与垃圾箱均无 Kaggle 邮件，因此没有验证邮件可等。
+3. 唯一可行路径：**在手机上用移动数据注册**（手机流量可访问 Google 域名），勾选 *I'm not a robot*。
+4. 生成 API token **不需要邮箱验证**，账号建成即可在 `kaggle.com/settings/api` 生成。
+5. **免费 GPU 配额需要手机验证**（+86 号码可收短信），验证通过后才每周赠送 30 GPU 小时。
+
+**限流学习**：带 `--max-minutes` 时学习率按**墙钟进度**走余弦，能正常衰减到 `min_lr_ratio`；
+不带该参数时按总步数衰减，计划步数远大于实际可跑步数就会停在高学习率区、损失冲高（此前 CPU 续训已实测复现）。
