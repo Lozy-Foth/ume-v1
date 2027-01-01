@@ -1,6 +1,7 @@
 {
- "id": "<owner>/ume-v1-360m",
- "code": "script.py",
+ "id": "lozysikt/ume-v1-smoke",
+ "title": "ume-v1-smoke",
+ "code_file": "script.py",
  "language": "python",
  "kernel_type": "script",
  "is_private": true,

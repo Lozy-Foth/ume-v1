@@ -55,7 +55,8 @@ def write_params(args) -> None:
 def write_metadata(owner: str, slug: str) -> None:
     metadata = {
         "id": f"{owner}/{slug}",
-        "code": "script.py",
+        "title": slug,
+        "code_file": "script.py",
         "language": "python",
         "kernel_type": "script",
         "is_private": True,
