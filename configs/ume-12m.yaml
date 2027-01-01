@@ -1,0 +1,41 @@
+# Ume v1 - 12M class configuration used for pipeline smoke tests.
+#
+#   ume train --config configs/ume-12m.yaml --max-steps 50
+
+run_name: ume-12m
+
+model:
+  name: ume-12m
+  vocab_size: 32768
+  d_model: 256
+  n_layers: 4
+  n_heads: 4
+  n_kv_heads: 2
+  d_ff: 688
+  max_seq_len: 256
+  rope_theta: 10000.0
+  tie_embeddings: true
+
+data:
+  num_shards: 6
+  tokenizer_vocab_size: 32768
+  tokens_per_shard: 1048576
+  val_tokens: 1048576
+
+out_dir: artifacts/checkpoints
+seed: 1337
+max_steps: 200
+micro_batch_size: 8
+grad_accum_steps: 4
+lr: 6.0e-4
+min_lr_ratio: 0.1
+warmup_ratio: 0.02
+weight_decay: 0.1
+grad_clip: 1.0
+precision: fp32
+gradient_checkpointing: false
+eval_interval: 50
+log_interval: 10
+save_interval: 100
+num_threads: 8
+init: random

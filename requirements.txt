@@ -1,0 +1,15 @@
+# Ume v1 runtime dependencies.
+#
+# tokenizers is pinned below 1.0 because the 1.x release removed the trainer
+# API (BpeTrainer) and the ByteLevel pre-tokenizer that this project relies on.
+torch>=2.16
+tokenizers>=0.21,<1.0
+pyarrow>=27
+safetensors>=0.8
+huggingface_hub>=0.36
+numpy>=2.6
+pyyaml>=6.0
+regex>=2024.0
+requests>=2.31
+tqdm>=4.66
+psutil>=5.9

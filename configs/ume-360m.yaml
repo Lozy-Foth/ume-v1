@@ -1,0 +1,52 @@
+# Ume v1 - continue pretraining a 360M class checkpoint on English Wikipedia.
+#
+# SmolLM2-360M is a Llama architecture model, so the weights load into the
+# Ume implementation without any conversion. The tokenizer is identical to the
+# SmolLM2-135M one, so the corpus packed for that run is reused as is.
+#
+#   ume train --config configs/ume-360m.yaml --init hf:HuggingFaceTB/SmolLM2-360M \
+#             --data-dir artifacts/data-smol135m
+#
+# The learning rate is deliberately lower than for a from scratch run: a high
+# peak rate makes a pretrained model spike before it settles again.
+
+run_name: ume-360m
+
+model:
+  name: SmolLM2-360M
+  vocab_size: 49152
+  d_model: 960
+  n_layers: 32
+  n_heads: 15
+  n_kv_heads: 5
+  d_ff: 2560
+  max_seq_len: 1024
+  rope_theta: 100000.0
+  tie_embeddings: true
+
+data:
+  num_shards: 2
+  tokenizer_vocab_size: 49152
+  tokens_per_shard: 1048576
+  val_tokens: 1048576
+
+out_dir: artifacts/checkpoints
+seed: 1337
+max_steps: 20000
+micro_batch_size: 4
+grad_accum_steps: 4
+lr: 1.5e-4
+min_lr_ratio: 0.1
+warmup_ratio: 0.02
+warmup_steps: 40
+weight_decay: 0.1
+beta1: 0.9
+beta2: 0.95
+grad_clip: 1.0
+precision: bf16
+gradient_checkpointing: true
+eval_interval: 500
+log_interval: 20
+save_interval: 500
+num_threads: 8
+init: hf:HuggingFaceTB/SmolLM2-360M

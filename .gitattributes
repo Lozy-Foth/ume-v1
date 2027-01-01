@@ -1,0 +1,14 @@
+# Keep the working copy consistent across Windows, Linux and the cloud runners.
+# The shell scripts under cloud/ must stay LF or they break on Linux.
+* text=auto eol=lf
+
+*.sh  text eol=lf
+*.py  text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md  text eol=lf
+*.txt text eol=lf
+
+# Windows launchers keep CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf

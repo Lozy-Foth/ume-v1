@@ -1,0 +1,18 @@
+# Local artifacts: corpus, tokenizer, checkpoints. Never commit these.
+artifacts/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local scratch
+*.log
