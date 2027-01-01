@@ -65,11 +65,44 @@ UME_NPROC=4 UME_PRECISION=bf16 UME_GRAD_CHECKPOINTING=1 \
   bash cloud/train.sh configs/ume-0.5b.yaml 400 41 random
 ```
 
-## Option 4: a free notebook GPU
+## Option 4: a free notebook GPU (Colab)
 
-Colab and Kaggle both hand out T4 time without a credit card. Kaggle gives
-30 GPU hours per week. Paste `cloud/colab_bootstrap.py` into a cell after
-setting `UME_REPO`.
+Colab hands out T4 time without a credit card. `cloud/colab_ume_v1.ipynb` is
+ready to open: it clones the repository, checks the GPU, prepares the corpus,
+starts the run and can publish the finished checkpoint to HuggingFace.
+
+1. `Runtime` -> `Change runtime type` -> **T4 GPU**
+2. `Tools` -> `Settings` -> `Secrets` -> add `HF_TOKEN` (only the upload cell needs it)
+3. Run the cells in order
+
+The same thing works as a plain script:
+
+```bash
+git clone --depth 1 https://github.com/Lozy-Foth/ume-v1.git
+cd ume-v1
+pip install -r requirements.txt
+
+UME_REPO=https://github.com/Lozy-Foth/ume-v1.git \
+UME_CONFIG=configs/ume-360m.yaml \
+UME_INIT=hf:HuggingFaceTB/SmolLM2-360M \
+UME_SHARDS=2 \
+UME_MINUTES=600 \
+python cloud/colab_bootstrap.py
+```
+
+**The tokenizer has to match the model.** When the run continues from a
+HuggingFace base model, the corpus is packed with the tokenizer of that base
+model, because a token id only carries meaning inside the vocabulary the model
+was pretrained with. Packing with a different vocabulary trains on noise and
+raises no error at all, which makes it the most dangerous mistake in this
+pipeline.
+
+One Wikipedia parquet file is worth roughly 110M to 180M tokens depending on
+its size, so `UME_SHARDS=2` already gives the 360M model more data than it
+needs for a first run. Rerunning the training cell resumes from the newest
+checkpoint, because Colab kills idle sessions.
+
+Behind a firewall set `HF_ENDPOINT=https://hf-mirror.com`.
 
 ## Publishing the result
 

@@ -356,6 +356,7 @@ Ume v1/
 | 绑定权重加载失败 | 校验要求存在 `lm_head.weight`，但绑定模型没有该键 | 继续预训练路径无法加载基座 |
 | 干净克隆跑不了训练 | 训练前强制要求 `artifacts/tokenizer/tokenizer.json`，而 `artifacts/` 不进 git | 全新 checkout 里 `ume train` 直接 `SystemExit` 退出，GitHub CI 红灯 | 新增 `--tokenizer` 覆盖项；CI 检查自己训练一份小分词器，不再依赖仓库产物 |
 | 配置里的 `out_dir` 未生效 | CLI 把 `out_root` 写死成 `artifacts/checkpoints`，覆盖了配置值 | 产物位置无法配置；CI 检查往检出目录里写文件 | 改为读取 `config.out_dir`（相对路径按仓库根解析），分词器副本与 checkpoint 同目录 |
+| 云端脚本语料词表错位 | Colab/Kaggle 引导脚本在没有预制数据集时用自训 32k BPE 打包，而基座 SmolLM2-360M 的词表是 49152 | token id 与基座语义错位，训练等于学噪声；**不报错**，最难发现 | 引导脚本在 `--init hf:` 时自动下载基座分词器，并用 `ume data prepare --tokenizer` 打包 |
 
 ### 11.8 下一轮调优建议（供长训时采纳）
 
@@ -411,12 +412,28 @@ Ume v1/
 | `cloud/prepare_data.sh` | 云主机上一次准备语料 |
 | `cloud/train.sh` | 云主机上训练，支持 `UME_NPROC`（torchrun 多卡）、`UME_PRECISION`、`UME_GRAD_CHECKPOINTING` |
 | `cloud/upload_to_hf.py` | 把 checkpoint 推到 HF 模型仓库 |
-| `cloud/colab_bootstrap.py` | Colab 单格引导：clone → 装依赖 → 备语料 → 开训 |
+| `cloud/colab_bootstrap.py` | Colab 单格引导：clone → 装依赖 → 备语料（**分词器与基座词表对齐**）→ 开训 → 断点续训 |
+| `cloud/colab_ume_v1.ipynb` | Colab 开箱 notebook：克隆 → 验卡 → 训练 → 上传 HF（JSON 与单元格语法已校验） |
 | `cloud/README.md` | 四条路线逐条的操作手册与成本对照 |
 
 ### 12.5 多卡训练（torchrun）
 
 训练器已支持 `torchrun`：每个 rank 领取自己的语料分片（`shard_for_rank`），仅 rank 0 打印与落盘，结束时 barrier 同步。
+
+### 12.6 选定路线：Colab 免费 T4（已就绪）
+
+在四条路线中选定 **Colab**。交付物已就位并在本机实测通过：
+
+| 环节 | 做法 | 实测 |
+|---|---|---|
+| 拉代码 | `git clone --depth 1 https://github.com/Lozy-Foth/ume-v1.git` | 仓库公开，CI 全绿 |
+| 装依赖 | `pip install -r requirements.txt` | torch ≥2.16 已满足时不动 Colab 预装版本 |
+| 分词器 | `snapshot_download(SmolLM2-360M, allow_patterns=["tokenizer.json"])`，用它打包语料 | 词表 **49152**，与基座一致 |
+| 备语料 | `ume data download --shards N` → `ume data prepare --tokenizer <基座分词器> --out-dir artifacts/data` | 1 个 parquet 分片 → **153,267 篇 / 178,091,366 token / 169 片 / 152 秒** |
+| 开训 | `ume train --config configs/ume-360m.yaml --init hf:HuggingFaceTB/SmolLM2-360M --data-dir artifacts/data --precision bf16 --max-minutes 600` | 待跑 |
+| 传权重 | `cloud/upload_to_hf.py`，`HF_TOKEN` 走 Colab Secrets，不经对话 | 待跑 |
+
+**关键规则：分词器必须与被训练模型的词表一致。** 继续预训练时若用自训的 32k BPE 打包语料，token id 与基座 49152 词表语义错位，模型学到的全是噪声，而且**不会报任何错**——这是本项目最危险的一类缺陷。该规则已写进 `cloud/colab_bootstrap.py` 与 `cloud/kaggle_bootstrap.py`：`--init hf:` 时自动下载基座分词器并传给 `ume data prepare --tokenizer`。
 
 ```bash
 torchrun --nproc_per_node=4 -m ume train --config configs/ume-0.5b.yaml \

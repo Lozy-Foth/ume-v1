@@ -84,9 +84,14 @@ because no memory is ever written to disk.
 Code goes to git, weights go to the HuggingFace Hub - git hard blocks files
 over 100 MB and a 0.5B checkpoint is 1 to 2 GB.
 
+A free T4 is enough to start. `cloud/colab_ume_v1.ipynb` is ready to open
+in Google Colab: it clones this repository, checks the GPU, packs the corpus
+with the tokenizer of the base model, trains, and can upload the finished
+checkpoint to the HuggingFace Hub.
+
 ```bash
 # a rented GPU box (the cheapest way to a real 0.5B model)
-git clone https://github.com/<your-account>/ume-v1.git
+git clone https://github.com/Lozy-Foth/ume-v1.git
 cd ume-v1
 python -m pip install -r requirements.txt
 bash cloud/train.sh configs/ume-0.5b.yaml 400 41 random
